@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>URIV | GEOSCALE PRO</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --panel: rgba(15, 23, 42, 0.8);
+            --accent: #38bdf8;
+            --text: #f8fafc;
+            --success: #4ade80;
+        }
+
+        body, html { 
+            margin: 0; padding: 0; height: 100%; 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            background: var(--bg); color: var(--text);
+            overflow: hidden;
+        }
+
+        #map { height: 100vh; width: 100vw; z-index: 1; filter: saturate(1.2) contrast(1.1); }
+
+        .ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: 1000;
+        }
+
+        .sidebar {
+            position: absolute; top: 20px; left: 20px; width: 340px;
+            background: var(--panel); backdrop-filter: blur(16px);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 28px; padding: 28px;
+            pointer-events: auto; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.7);
+        }
+
+        .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+        .brand h1 { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; margin: 0; color: var(--accent); }
+
+        .search-box { position: relative; margin-bottom: 12px; }
+        input {
+            width: 100%; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1);
+            padding: 16px 16px 16px 45px; border-radius: 16px; color: white;
+            box-sizing: border-box; transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            font-size: 14px;
+        }
+        input:focus { border-color: var(--accent); outline: none; background: rgba(0,0,0,0.5); box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.1); }
+        .search-icon { position: absolute; left: 16px; top: 16px; color: #94a3b8; }
+
+        button {
+            width: 100%; background: var(--accent); color: #000; border: none;
+            padding: 16px; border-radius: 16px; font-weight: 800; cursor: pointer;
+            transition: 0.3s; display: flex; align-items: center; justify-content: center; gap: 10px;
+            text-transform: uppercase; letter-spacing: 1px; font-size: 12px;
+        }
+        button:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(56, 189, 248, 0.3); }
+
+        .stats { margin-top: 30px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.1); }
+        .stat-item { background: rgba(255,255,255,0.03); padding: 12px 16px; border-radius: 12px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .stat-label { color: #94a3b8; font-size: 10px; text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px; }
+        .stat-value { color: var(--accent); font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 600; }
+
+        #resultDesc { margin-top: 20px; font-size: 13px; color: #94a3b8; line-height: 1.6; font-weight: 400; font-style: italic; }
+
+        /* Custom Popup Style */
+        .leaflet-popup-content-wrapper { background: var(--bg); color: white; border-radius: 12px; padding: 5px; }
+        .leaflet-popup-tip { background: var(--bg); }
+    </style>
+</head>
+<body>
+
+    <div id="map"></div>
+
+    <div class="ui-layer">
+        <div class="sidebar">
+            <div class="brand">
+                <i data-lucide="shield-check" style="color: var(--accent)"></i>
+                <h1>URIV-GEOSCALE <span style="font-weight: 300; color: white;">PRO</span></h1>
+            </div>
+
+            <div class="search-box">
+                <i data-lucide="search" class="search-icon" size="20"></i>
+                <input type="text" id="userInput" placeholder="Search Place Name...">
+            </div>
+            
+            <button onclick="smartSearch()">
+                <i data-lucide="zap" size="18"></i> Run Spatial Analysis
+            </button>
+
+            <div class="stats">
+                <div class="stat-item">
+                    <span class="stat-label">Connectivity</span>
+                    <span class="stat-value" style="color: var(--success)">ACTIVE</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">Latitude</span>
+                    <span id="val-lat" class="stat-value">20.5937</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-label">Longitude</span>
+                    <span id="val-lon" class="stat-value">78.9629</span>
+                </div>
+            </div>
+            
+            <div id="resultDesc">Click map to explore coordinates or search above.</div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        lucide.createIcons();
+
+        // Dark-themed tiles
+        const map = L.map('map', { zoomControl: false }).setView([20.5937, 78.9629], 5);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            attribution: '© CartoDB'
+        }).addTo(map);
+
+        let activeMarker = null;
+
+        async function smartSearch() {
+            const input = document.getElementById('userInput').value;
+            if(!input) return;
+
+            try {
+                // First try direct DB search by name
+                const res = await fetch(`http://127.0.0.1:8000/search/name?query=${encodeURIComponent(input)}`);
+                const data = await res.json();
+                
+                if (data.lat) {
+                    updateUI(data.lat, data.lon, `Found in URIV Nodes: ${data.name}`);
+                } else {
+                    // Fallback to address geocoder
+                    const fallbackRes = await fetch(`http://127.0.0.1:8000/search/address?address=${encodeURIComponent(input)}`);
+                    const fallbackData = await fallbackRes.json();
+                    if(fallbackData.lat) updateUI(fallbackData.lat, fallbackData.lon, fallbackData.display_name);
+                    else alert("No location matches found.");
+                }
+            } catch (err) {
+                console.error("Search error", err);
+            }
+        }
+
+        map.on('click', async (e) => {
+            const { lat, lng } = e.latlng;
+            const res = await fetch(`http://127.0.0.1:8000/search/reverse?lat=${lat}&lon=${lng}`);
+            const data = await res.json();
+            updateUI(lat, lng, data.address);
+        });
+
+        function updateUI(lat, lon, text) {
+            const l = parseFloat(lat);
+            const r = parseFloat(lon);
+            
+            document.getElementById('val-lat').innerText = l.toFixed(6);
+            document.getElementById('val-lon').innerText = r.toFixed(6);
+            document.getElementById('resultDesc').innerText = text;
+            
+            map.flyTo([l, r], 15, { duration: 1.5 });
+
+            if(activeMarker) map.removeLayer(activeMarker);
+            
+            activeMarker = L.circleMarker([l, r], {
+                radius: 12, color: '#38bdf8', weight: 3, fillColor: '#38bdf8', fillOpacity: 0.2
+            }).addTo(map).bindPopup(text).openPopup();
+        }
+    </script>
+</body>
+</html>

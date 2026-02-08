@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  # The "Brain": PostGIS Database
+  db:
+    image: postgis/postgis:15-3.3
+    container_name: uriv_db
+    environment:
+      - POSTGRES_USER=uriv_admin
+      - POSTGRES_PASSWORD=uriv_secure_pass
+      - POSTGRES_DB=uriv_geoscale
+    ports:
+      - "5432:5432"
+    volumes:
+      - uriv_data:/var/lib/postgresql/data
+    networks:
+      - uriv_network
+
+  # The "Engine": FastAPI Python App
+  api:
+    build: .
+    container_name: uriv_api
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+    env_file:
+      - .env
+    volumes:
+      - .:/app
+    networks:
+      - uriv_network
+
+networks:
+  uriv_network:
+    driver: bridge
+
+volumes:
+  uriv_data:
